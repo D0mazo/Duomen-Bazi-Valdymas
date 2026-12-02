@@ -32,3 +32,9 @@ CROSS APPLY (
     ORDER BY NEWID()
 ) d;
 GO
+
+
+-- 7. Abonentas: atributas "mobTelID" (NULL, nes ne visi įsigyja telefoną)
+ALTER TABLE Abonentas
+ADD mobTelID INT NULL;
+GO
