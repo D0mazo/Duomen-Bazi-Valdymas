@@ -38,3 +38,9 @@ GO
 ALTER TABLE Abonentas
 ADD mobTelID INT NULL;
 GO
+
+-- 8. Išorinis raktas Abonentas.mobTelID -> Mob_telefonas.mobTelID
+ALTER TABLE Abonentas
+ADD CONSTRAINT FK_Abonentas_Mob_telefonas
+    FOREIGN KEY (mobTelID) REFERENCES Mob_telefonas(mobTelID);
+GO
