@@ -53,3 +53,25 @@ ALTER TABLE Abonentas
 ADD CONSTRAINT FK_Abonentas_Mob_telefonas
     FOREIGN KEY (mobTelID) REFERENCES Mob_telefonas(mobTelID);
 GO
+
+-- 9. Duomenys iš .txt failo (blogai buvo sukurta lentele neleido BULK atlikti, todel temp lentele pasikūriau iš jos importavau)
+CREATE TABLE #tmp (mobTelID VARCHAR(10), gamintojas VARCHAR(15), modelis VARCHAR(30), kaina FLOAT, kainaMen FLOAT);
+BULK INSERT #tmp
+FROM 'C:\Users\Public\mobilieji-telefonai.txt'
+WITH (FIELDTERMINATOR = ',', ROWTERMINATOR = '\n', FIRSTROW = 2);
+
+INSERT INTO Mob_telefonas (mobTelID, gamintojas, modelis, kaina, [kaina/men])
+SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), gamintojas, modelis, kaina, kainaMen
+FROM #tmp;
+DROP TABLE #tmp;
+
+--jei pakurta būtų buvus iš pat pradžių tai šita tiktų : 
+BULK INSERT Mob_telefonas
+FROM 'C:\Users\Public\mobilieji-telefonai.txt'
+WITH (
+    FIELDTERMINATOR = ',',
+    ROWTERMINATOR   = '\n',
+    FIRSTROW        = 2,
+    CODEPAGE        = '65001'
+);
+GO
