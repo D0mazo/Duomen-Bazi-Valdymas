@@ -95,3 +95,27 @@ BEGIN
     RETURN ISNULL(@suma, 0);
 END;
 GO
+-- 7. Abonentai, kurie tam tikrą mėnesį bendravo tarpusavyje (skambino ar rašė SMS abipusiai)
+CREATE FUNCTION fn_TarpusavyjeBendrave (@metai INT, @menuo INT)
+RETURNS TABLE
+AS
+RETURN
+(
+    WITH k AS (
+        SELECT DISTINCT r.abonentoID AS nuo, ab2.abonentoID AS kam
+        FROM RysysP2P r
+        JOIN Abonentas ab2 ON ab2.numeris = r.adresatoNumeris
+        WHERE YEAR(r.rysioPradzia) = @metai
+          AND MONTH(r.rysioPradzia) = @menuo
+          AND r.abonentoID <> ab2.abonentoID
+    )
+    SELECT k1.nuo AS abonentas1, a1.numeris AS numeris1,
+           k1.kam AS abonentas2, a2.numeris AS numeris2
+    FROM k k1
+    JOIN k k2          ON k2.nuo = k1.kam AND k2.kam = k1.nuo
+    JOIN Abonentas a1  ON a1.abonentoID = k1.nuo
+    JOIN Abonentas a2  ON a2.abonentoID = k1.kam
+    WHERE k1.nuo < k1.kam
+);
+GO
+-- Pvz.: SELECT * FROM dbo.fn_TarpusavyjeBendrave(2025, 2);
