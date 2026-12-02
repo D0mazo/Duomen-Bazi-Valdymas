@@ -8,3 +8,10 @@ GO
 ALTER TABLE Asmuo
 ADD elPastas VARCHAR(50) NULL;
 GO
+
+-- 3. Lentelė Domenas
+CREATE TABLE Domenas (
+    domenoID    INT IDENTITY(1,1) PRIMARY KEY,
+    pavadinimas VARCHAR(15)
+);
+GO
