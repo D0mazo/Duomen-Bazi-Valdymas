@@ -119,3 +119,57 @@ RETURN
 );
 GO
 -- Pvz.: SELECT * FROM dbo.fn_TarpusavyjeBendrave(2025, 2);
+-- 8. Sutarties pratęsimas tomis pačiomis sąlygomis
+-- Sutartis pratęsiama tokiai pačiai trukmei, o paslaugos ir lengvatos,
+-- kurios baigėsi kartu su sutartimi, pratęsiamos iki naujos pabaigos datos.
+CREATE PROCEDURE sp_PratestiSutarti
+    @abonentoID INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @pradzia DATE, @pabaiga DATE, @naujaPabaiga DATE, @menesiai INT;
+
+    SELECT @pradzia = sutartiesPradzia, @pabaiga = sutartiesPabaiga
+    FROM Abonentas
+    WHERE abonentoID = @abonentoID;
+
+    IF @pradzia IS NULL
+    BEGIN
+        RAISERROR('Abonentas nerastas.', 16, 1);
+        RETURN;
+    END;
+
+    IF @pabaiga IS NULL
+    BEGIN
+        PRINT 'Sutartis neterminuota - pratęsti nereikia.';
+        RETURN;
+    END;
+
+    SET @menesiai = DATEDIFF(MONTH, @pradzia, @pabaiga);
+    SET @naujaPabaiga = DATEADD(MONTH, @menesiai, @pabaiga);
+
+    BEGIN TRANSACTION;
+
+    UPDATE Abonentas
+    SET sutartiesPabaiga = @naujaPabaiga
+    WHERE abonentoID = @abonentoID;
+
+    UPDATE UzsakytaPapildomaPaslauga
+    SET atsisakymoData = @naujaPabaiga
+    WHERE abonentoID = @abonentoID
+      AND CAST(atsisakymoData AS DATE) = @pabaiga;
+
+    UPDATE UzsakytaLengvata
+    SET atsisakymoData = @naujaPabaiga
+    WHERE abonentoID = @abonentoID
+      AND CAST(atsisakymoData AS DATE) = @pabaiga;
+
+    COMMIT TRANSACTION;
+
+    SELECT abonentoID, numeris, sutartiesPradzia, sutartiesPabaiga
+    FROM Abonentas
+    WHERE abonentoID = @abonentoID;
+END;
+GO
+-- Pvz.: EXEC sp_PratestiSutarti @abonentoID = 2;
