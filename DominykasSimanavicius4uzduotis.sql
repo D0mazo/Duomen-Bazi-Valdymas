@@ -75,3 +75,16 @@ WITH (
     CODEPAGE        = '65001'
 );
 GO
+
+-- 10. Telefonai abonentams, kurių sutarties pabaigos data neapibrėžta
+UPDATE a
+SET a.mobTelID = t.mobTelID
+FROM Abonentas a
+CROSS APPLY (
+    SELECT TOP 1 mobTelID
+    FROM Mob_telefonas
+    WHERE a.sutartiesPabaiga IS NULL
+    ORDER BY NEWID()
+) t
+WHERE a.sutartiesPabaiga IS NULL;
+GO
