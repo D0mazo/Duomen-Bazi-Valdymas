@@ -19,3 +19,16 @@ GO
 INSERT INTO Domenas (pavadinimas)
 VALUES ('gmail.com'), ('yahoo.com'), ('hotmail.com'), ('eif.viko.lt');
 GO
+
+-- 5. El. pašto adresai: vardas.pavarde@atsitiktinis_domenas
+-- (WHERE su išorės stulpeliu priverčia NEWID() skaičiuoti kiekvienai eilutei atskirai)
+UPDATE a
+SET a.elPastas = LOWER(a.vardas + '.' + a.pavarde) + '@' + d.pavadinimas
+FROM Asmuo a
+CROSS APPLY (
+    SELECT TOP 1 pavadinimas
+    FROM Domenas
+    WHERE a.vardas IS NOT NULL
+    ORDER BY NEWID()
+) d;
+GO
