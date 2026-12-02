@@ -32,7 +32,16 @@ CROSS APPLY (
     ORDER BY NEWID()
 ) d;
 GO
-
+    
+-- 6. Lentelė Mob_telefonas
+CREATE TABLE Mob_telefonas (
+    mobTelID    INT PRIMARY KEY,
+    gamintojas  VARCHAR(15),
+    modelis     VARCHAR(30),
+    kaina       FLOAT,
+    [kaina/men] FLOAT
+);
+GO --kiek buvau sutrik3s, nes met4 error, bet matyt buvau paleidęs pora kartu
 
 -- 7. Abonentas: atributas "mobTelID" (NULL, nes ne visi įsigyja telefoną)
 ALTER TABLE Abonentas
