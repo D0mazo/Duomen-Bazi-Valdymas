@@ -173,3 +173,126 @@ BEGIN
 END;
 GO
 -- Pvz.: EXEC sp_PratestiSutarti @abonentoID = 2;
+-- 9. Abonento mėnesio sąskaita su dedamosiomis dalimis
+-- Lengvatos (jų mokestis ir nemokamas kiekis) bei užsakyti interneto planai taikomi
+-- proporcingai tam mėnesio daliai, kurią galiojo (pvz. pusę mėnesio -> pusė lengvatos).
+
+CREATE FUNCTION fn_AbonentoSaskaita (@abonentoID INT, @metai INT, @menuo INT)
+RETURNS @s TABLE (
+    eil      INT,
+    dedamoji NVARCHAR(100),
+    kiekis   DECIMAL(12,2),
+    suma     DECIMAL(10,2)
+)
+AS
+BEGIN
+    DECLARE @nuo DATETIME = DATEFROMPARTS(@metai, @menuo, 1);
+    DECLARE @iki DATETIME = DATEADD(MONTH, 1, @nuo);
+    DECLARE @dienos DECIMAL(5,2) = DATEDIFF(DAY, @nuo, @iki);
+
+    DECLARE @planoID INT, @operID INT, @planoKaina DECIMAL(10,2),
+            @intPlanoID INT, @nuolaida DECIMAL(3,2);
+
+    SELECT @planoID = ab.planoID, @operID = p.operatoriausID, @planoKaina = p.kaina,
+           @intPlanoID = p.internetoPlanoID, @nuolaida = ab.nuolaida
+    FROM Abonentas ab
+    JOIN Planas p ON p.planoID = ab.planoID
+    WHERE ab.abonentoID = @abonentoID;
+
+    -- Plano mėnesinis mokestis
+    INSERT @s VALUES (1, N'Plano mokestis', NULL, ISNULL(@planoKaina, 0));
+
+    -- Galiojusios lengvatos: nemokamas kiekis ir mokestis pagal galiojimo dalį
+    DECLARE @lg TABLE (paslaugosID INT, nemokamai DECIMAL(12,2), mokestis DECIMAL(10,2));
+    INSERT @lg
+    SELECT pr.paslaugosID, SUM(ul.kiekis * x.dalis), SUM(ul.kaina * x.dalis)
+    FROM UzsakytaLengvata u
+    JOIN UzsakomaLengvata ul ON ul.komplektoID = u.komplektoID
+    JOIN PlanoRinkinys pr    ON pr.rinkinioID = ul.rinkinioID
+    CROSS APPLY (SELECT CASE WHEN u.uzsakymoData > @nuo THEN u.uzsakymoData ELSE @nuo END AS nuoD,
+                        CASE WHEN u.atsisakymoData IS NULL OR u.atsisakymoData > @iki
+                             THEN @iki ELSE u.atsisakymoData END AS ikiD) d
+    CROSS APPLY (SELECT DATEDIFF(DAY, d.nuoD, d.ikiD) / @dienos AS dalis) x
+    WHERE u.abonentoID = @abonentoID AND x.dalis > 0
+    GROUP BY pr.paslaugosID;
+
+    -- Skambučiai / SMS / MMS: kiekis ir suma pagal plano įkainius
+    -- (skambučiai į užsienį - pagal šalies zoną ir operatorių)
+    DECLARE @r TABLE (paslaugosID INT, kiekis DECIMAL(12,2), suma DECIMAL(10,2));
+    INSERT @r
+    SELECT r.paslaugosID,
+           SUM(v.vnt),
+           SUM(v.vnt * ISNULL(CASE WHEN r.paslaugosID = 4 THEN pkz.kaina ELSE pr.kaina END, 0))
+    FROM RysysP2P r
+    CROSS APPLY (SELECT CASE WHEN r.paslaugosID IN (1, 4, 6)
+                             THEN CEILING(DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga) / 60.0)
+                             ELSE 1 END AS vnt) v
+    LEFT JOIN PlanoRinkinys pr ON pr.planoID = @planoID AND pr.paslaugosID = r.paslaugosID
+    LEFT JOIN Salis sl         ON sl.saliesKodas = r.adresatoSalis
+    LEFT JOIN PaslaugosKainaZonoje pkz ON pkz.operatoriausID = @operID
+                                      AND pkz.paslaugosID = r.paslaugosID
+                                      AND pkz.zonosID = sl.zonosID
+    WHERE r.abonentoID = @abonentoID
+      AND r.rysioPradzia >= @nuo AND r.rysioPradzia < @iki
+    GROUP BY r.paslaugosID;
+
+    -- Kiekviena paslauga atskirai, atėmus lengvatos nemokamą kiekį
+    INSERT @s
+    SELECT 1 + p.paslaugosID, p.paslaugosPavadinimas, ISNULL(r.kiekis, 0),
+           ISNULL(r.suma, 0) -
+           CASE WHEN ISNULL(r.kiekis, 0) = 0 THEN 0
+                WHEN ISNULL(l.nemokamai, 0) >= r.kiekis THEN r.suma
+                ELSE ISNULL(l.nemokamai, 0) * r.suma / r.kiekis END
+    FROM Paslauga p
+    LEFT JOIN @r r  ON r.paslaugosID = p.paslaugosID
+    LEFT JOIN @lg l ON l.paslaugosID = p.paslaugosID;
+
+    -- Lengvatų mokestis
+    INSERT @s SELECT 8, N'Užsakytos lengvatos', NULL, ISNULL(SUM(mokestis), 0) FROM @lg;
+
+    -- Internetas
+    DECLARE @MB DECIMAL(12,2), @MBplane DECIMAL(12,2) = 0, @papKaina DECIMAL(10,4) = 0,
+            @MBuzs DECIMAL(12,2), @intMokestis DECIMAL(10,2);
+
+    SELECT @MB = ISNULL(SUM(kiekisMB), 0)
+    FROM RysysInternetu
+    WHERE abonentoID = @abonentoID AND rysioPradzia >= @nuo AND rysioPradzia < @iki;
+
+    SELECT @MBplane = kiekisMB, @papKaina = ISNULL(papildomaKaina, 0)
+    FROM InternetoPlanas
+    WHERE internetoPlanoID = @intPlanoID;
+
+    SELECT @MBuzs = ISNULL(SUM(ip.kiekisMB * x.dalis), 0),
+           @intMokestis = ISNULL(SUM(ip.kaina * x.dalis), 0)
+    FROM UzsakytasInternetoPlanas u
+    JOIN InternetoPlanas ip ON ip.internetoPlanoID = u.internetoPlanoID
+    CROSS APPLY (SELECT CASE WHEN u.uzsakymoData > @nuo THEN u.uzsakymoData ELSE @nuo END AS nuoD,
+                        CASE WHEN u.atsisakymoData IS NULL OR u.atsisakymoData > @iki
+                             THEN @iki ELSE u.atsisakymoData END AS ikiD) d
+    CROSS APPLY (SELECT DATEDIFF(DAY, d.nuoD, d.ikiD) / @dienos AS dalis) x
+    WHERE u.abonentoID = @abonentoID AND x.dalis > 0;
+
+    DECLARE @virsMB DECIMAL(12,2) = @MB - ISNULL(@MBplane, 0) - @MBuzs;
+    IF @virsMB < 0 SET @virsMB = 0;
+
+    INSERT @s VALUES (9, N'Užsakyti interneto planai, MB', @MBuzs, @intMokestis);
+    INSERT @s VALUES (10, N'Internetas viršijus limitą, MB', @virsMB, @virsMB * @papKaina);
+
+    -- Papildomos paslaugos, galiojusios tą mėnesį
+    INSERT @s
+    SELECT 11, N'Papildomos paslaugos', COUNT(*), ISNULL(SUM(opp.kaina), 0)
+    FROM UzsakytaPapildomaPaslauga u
+    JOIN OperatoriausPapildomaPaslauga opp ON opp.oprPapildomosPslgsID = u.oprPapildomosPslgsID
+    WHERE u.abonentoID = @abonentoID
+      AND u.uzsakymoData < @iki
+      AND (u.atsisakymoData IS NULL OR u.atsisakymoData > @nuo);
+
+    -- Nuolaida ir galutinė suma
+    DECLARE @tarpine DECIMAL(10,2) = (SELECT SUM(suma) FROM @s);
+    INSERT @s VALUES (12, N'Nuolaida, %', @nuolaida * 100, -@tarpine * @nuolaida);
+    INSERT @s VALUES (13, N'VISO MOKĖTI', NULL, @tarpine - @tarpine * @nuolaida);
+
+    RETURN;
+END;
+GO
+-- Pvz.: SELECT * FROM dbo.fn_AbonentoSaskaita(1, 2025, 2) ORDER BY eil;
