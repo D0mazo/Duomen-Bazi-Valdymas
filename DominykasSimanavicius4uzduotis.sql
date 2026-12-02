@@ -15,3 +15,7 @@ CREATE TABLE Domenas (
     pavadinimas VARCHAR(15)
 );
 GO
+-- 4. Domenų įrašai
+INSERT INTO Domenas (pavadinimas)
+VALUES ('gmail.com'), ('yahoo.com'), ('hotmail.com'), ('eif.viko.lt');
+GO
