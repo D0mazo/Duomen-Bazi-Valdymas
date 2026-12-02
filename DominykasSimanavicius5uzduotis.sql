@@ -20,3 +20,18 @@ LEFT JOIN Asmuo a ON a.elPastas LIKE '%@' + d.pavadinimas
 GROUP BY d.pavadinimas
 ORDER BY asmenu_sk DESC;
 GO
+
+-- 3. Kiekvieno abonento bendras pokalbių laikas
+-- (pokalbiai: paslaugos 1 - LT tinklai, 4 - užsienis, 6 - vaizdo skambutis)
+CREATE VIEW v_AbonentoPokalbiuLaikas AS
+SELECT ab.abonentoID,
+       ab.numeris,
+       ISNULL(SUM(DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga)), 0) AS trukme_s,
+       CAST(ISNULL(SUM(DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga)), 0) / 3600 AS VARCHAR(10)) + ':' +
+       RIGHT('0' + CAST(ISNULL(SUM(DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga)), 0) % 3600 / 60 AS VARCHAR(2)), 2) + ':' +
+       RIGHT('0' + CAST(ISNULL(SUM(DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga)), 0) % 60 AS VARCHAR(2)), 2) AS trukme
+FROM Abonentas ab
+LEFT JOIN RysysP2P r ON r.abonentoID = ab.abonentoID
+                    AND r.paslaugosID IN (1, 4, 6)
+GROUP BY ab.abonentoID, ab.numeris;
+GO
