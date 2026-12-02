@@ -35,3 +35,63 @@ LEFT JOIN RysysP2P r ON r.abonentoID = ab.abonentoID
                     AND r.paslaugosID IN (1, 4, 6)
 GROUP BY ab.abonentoID, ab.numeris;
 GO
+
+-- 4. Kiekvieno asmens ilgiausias pokalbis ir kam skambinta
+CREATE VIEW v_IlgiausiasPokalbis AS
+WITH p AS (
+    SELECT a.asmensID, a.vardas, a.pavarde, r.adresatoNumeris, r.rysioPradzia,
+           DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga) AS trukme_s,
+           ROW_NUMBER() OVER (PARTITION BY a.asmensID
+                              ORDER BY DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga) DESC) AS nr
+    FROM Asmuo a
+    JOIN Abonentas ab ON ab.asmensID = a.asmensID
+    JOIN RysysP2P r   ON r.abonentoID = ab.abonentoID
+    WHERE r.paslaugosID IN (1, 4, 6)
+)
+SELECT p.asmensID, p.vardas, p.pavarde, p.trukme_s, p.rysioPradzia,
+       p.adresatoNumeris,
+       ISNULL(a2.vardas + ' ' + a2.pavarde, 'Ne RRT abonentas') AS adresatas
+FROM p
+LEFT JOIN Abonentas ab2 ON ab2.numeris = p.adresatoNumeris
+LEFT JOIN Asmuo a2      ON a2.asmensID = ab2.asmensID
+WHERE p.nr = 1;
+GO
+
+-- 5. Daugiausiai duomenų internetu persiuntę abonentai (po vieną kiekvieno operatoriaus)
+CREATE VIEW v_DaugiausiaDuomenu AS
+WITH s AS (
+    SELECT o.operatoriausID, o.operatoriausPavadinimas,
+           ab.abonentoID, ab.numeris,
+           SUM(ri.kiekisMB) AS viso_MB,
+           RANK() OVER (PARTITION BY o.operatoriausID ORDER BY SUM(ri.kiekisMB) DESC) AS vieta
+    FROM RysysInternetu ri
+    JOIN Abonentas ab  ON ab.abonentoID = ri.abonentoID
+    JOIN Planas p      ON p.planoID = ab.planoID
+    JOIN Operatorius o ON o.operatoriausID = p.operatoriausID
+    GROUP BY o.operatoriausID, o.operatoriausPavadinimas, ab.abonentoID, ab.numeris
+)
+SELECT operatoriausPavadinimas, abonentoID, numeris, viso_MB
+FROM s
+WHERE vieta = 1;
+GO
+
+-- 6. Mokėtina suma už mėnesio vietinius skambučius (paslauga 1 - skambučiai į LT tinklus)
+-- Kaina skaičiuojama už kiekvieną pradėtą minutę pagal abonento plano įkainį
+CREATE FUNCTION fn_VietiniuSkambuciuSuma (@abonentoID INT, @metai INT, @menuo INT)
+RETURNS DECIMAL(10,2)
+AS
+BEGIN
+    DECLARE @suma DECIMAL(10,2);
+
+    SELECT @suma = SUM(CEILING(DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga) / 60.0) * pr.kaina)
+    FROM RysysP2P r
+    JOIN Abonentas ab     ON ab.abonentoID = r.abonentoID
+    JOIN PlanoRinkinys pr ON pr.planoID = ab.planoID AND pr.paslaugosID = 1
+    WHERE r.abonentoID = @abonentoID
+      AND r.paslaugosID = 1
+      AND YEAR(r.rysioPradzia) = @metai
+      AND MONTH(r.rysioPradzia) = @menuo;
+
+    RETURN ISNULL(@suma, 0);
+END;
+GO
