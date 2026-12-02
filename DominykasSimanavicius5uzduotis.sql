@@ -180,18 +180,15 @@ RETURNS @s TABLE (
 )
 AS
 BEGIN
-    DECLARE @nuo DATETIME = DATEFROMPARTS(@metai, @menuo, 1);
-    DECLARE @iki DATETIME = DATEADD(MONTH, 1, @nuo);
-    DECLARE @dienos DECIMAL(5,2) = DATEDIFF(DAY, @nuo, @iki);
+DECLARE @nuo DATETIME = DATEFROMPARTS(@metai, @menuo, 1);
+DECLARE @iki DATETIME = DATEADD(MONTH, 1, @nuo);
+DECLARE @dienos DECIMAL(5,2) = DATEDIFF(DAY, @nuo, @iki);
+DECLARE @planoID INT, @operID INT, @planoKaina DECIMAL(10,2), @intPlanoID INT, @nuolaida DECIMAL(3,2);
 
-    DECLARE @planoID INT, @operID INT, @planoKaina DECIMAL(10,2),
-            @intPlanoID INT, @nuolaida DECIMAL(3,2);
-
-    SELECT @planoID = ab.planoID, @operID = p.operatoriausID, @planoKaina = p.kaina,
-           @intPlanoID = p.internetoPlanoID, @nuolaida = ab.nuolaida
-    FROM Abonentas ab
-    JOIN Planas p ON p.planoID = ab.planoID
-    WHERE ab.abonentoID = @abonentoID;
+SELECT @planoID = ab.planoID, @operID = p.operatoriausID, @planoKaina = p.kaina, @intPlanoID = p.internetoPlanoID, @nuolaida = ab.nuolaida
+FROM Abonentas ab
+JOIN Planas p ON p.planoID = ab.planoID
+WHERE ab.abonentoID = @abonentoID;
 
     -- Plano mėnesinis mokestis
     INSERT @s VALUES (1, N'Plano mokestis', NULL, ISNULL(@planoKaina, 0));
@@ -202,11 +199,13 @@ BEGIN
     SELECT pr.paslaugosID, SUM(ul.kiekis * x.dalis), SUM(ul.kaina * x.dalis)
     FROM UzsakytaLengvata u
     JOIN UzsakomaLengvata ul ON ul.komplektoID = u.komplektoID
-    JOIN PlanoRinkinys pr    ON pr.rinkinioID = ul.rinkinioID
-    CROSS APPLY (SELECT CASE WHEN u.uzsakymoData > @nuo THEN u.uzsakymoData ELSE @nuo END AS nuoD,
-                        CASE WHEN u.atsisakymoData IS NULL OR u.atsisakymoData > @iki
-                             THEN @iki ELSE u.atsisakymoData END AS ikiD) d
-    CROSS APPLY (SELECT DATEDIFF(DAY, d.nuoD, d.ikiD) / @dienos AS dalis) x
+    JOIN PlanoRinkinys pr  ON pr.rinkinioID = ul.rinkinioID
+    CROSS APPLY 
+     (SELECT CASE WHEN u.uzsakymoData > @nuo THEN u.uzsakymoData ELSE @nuo END AS nuoD,
+    CASE WHEN u.atsisakymoData IS NULL OR u.atsisakymoData > @iki
+    THEN @iki ELSE u.atsisakymoData END AS ikiD) d
+    CROSS APPLY 
+     (SELECT DATEDIFF(DAY, d.nuoD, d.ikiD) / @dienos AS dalis) x
     WHERE u.abonentoID = @abonentoID AND x.dalis > 0
     GROUP BY pr.paslaugosID;
 
@@ -218,25 +217,25 @@ BEGIN
            SUM(v.vnt),
            SUM(v.vnt * ISNULL(CASE WHEN r.paslaugosID = 4 THEN pkz.kaina ELSE pr.kaina END, 0))
     FROM RysysP2P r
-    CROSS APPLY (SELECT CASE WHEN r.paslaugosID IN (1, 4, 6)
-                             THEN CEILING(DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga) / 60.0)
-                             ELSE 1 END AS vnt) v
+    CROSS APPLY 
+    (SELECT CASE WHEN r.paslaugosID IN (1, 4, 6)
+    THEN CEILING(DATEDIFF(SECOND, r.rysioPradzia, r.rysioPabaiga) / 60.0)
+    ELSE 1 END AS vnt) v
     LEFT JOIN PlanoRinkinys pr ON pr.planoID = @planoID AND pr.paslaugosID = r.paslaugosID
-    LEFT JOIN Salis sl         ON sl.saliesKodas = r.adresatoSalis
+    LEFT JOIN Salis sl ON sl.saliesKodas = r.adresatoSalis
     LEFT JOIN PaslaugosKainaZonoje pkz ON pkz.operatoriausID = @operID
-                                      AND pkz.paslaugosID = r.paslaugosID
-                                      AND pkz.zonosID = sl.zonosID
+     AND pkz.paslaugosID = r.paslaugosID
+     AND pkz.zonosID = sl.zonosID
     WHERE r.abonentoID = @abonentoID
       AND r.rysioPradzia >= @nuo AND r.rysioPradzia < @iki
     GROUP BY r.paslaugosID;
 
     -- Kiekviena paslauga atskirai, atėmus lengvatos nemokamą kiekį
     INSERT @s
-    SELECT 1 + p.paslaugosID, p.paslaugosPavadinimas, ISNULL(r.kiekis, 0),
-           ISNULL(r.suma, 0) -
-           CASE WHEN ISNULL(r.kiekis, 0) = 0 THEN 0
-                WHEN ISNULL(l.nemokamai, 0) >= r.kiekis THEN r.suma
-                ELSE ISNULL(l.nemokamai, 0) * r.suma / r.kiekis END
+    SELECT 1 + p.paslaugosID, p.paslaugosPavadinimas, ISNULL(r.kiekis, 0), ISNULL(r.suma, 0) -
+   CASE WHEN ISNULL(r.kiekis, 0) = 0 THEN 0
+   WHEN ISNULL(l.nemokamai, 0) >= r.kiekis THEN r.suma
+    ELSE ISNULL(l.nemokamai, 0) * r.suma / r.kiekis END
     FROM Paslauga p
     LEFT JOIN @r r  ON r.paslaugosID = p.paslaugosID
     LEFT JOIN @lg l ON l.paslaugosID = p.paslaugosID;
@@ -245,8 +244,7 @@ BEGIN
     INSERT @s SELECT 8, N'Užsakytos lengvatos', NULL, ISNULL(SUM(mokestis), 0) FROM @lg;
 
     -- Internetas
-    DECLARE @MB DECIMAL(12,2), @MBplane DECIMAL(12,2) = 0, @papKaina DECIMAL(10,4) = 0,
-            @MBuzs DECIMAL(12,2), @intMokestis DECIMAL(10,2);
+    DECLARE @MB DECIMAL(12,2), @MBplane DECIMAL(12,2) = 0, @papKaina DECIMAL(10,4) = 0, @MBuzs DECIMAL(12,2), @intMokestis DECIMAL(10,2);
 
     SELECT @MB = ISNULL(SUM(kiekisMB), 0)
     FROM RysysInternetu
@@ -256,14 +254,15 @@ BEGIN
     FROM InternetoPlanas
     WHERE internetoPlanoID = @intPlanoID;
 
-    SELECT @MBuzs = ISNULL(SUM(ip.kiekisMB * x.dalis), 0),
-           @intMokestis = ISNULL(SUM(ip.kaina * x.dalis), 0)
+    SELECT @MBuzs = ISNULL(SUM(ip.kiekisMB * x.dalis), 0), @intMokestis = ISNULL(SUM(ip.kaina * x.dalis), 0)
     FROM UzsakytasInternetoPlanas u
     JOIN InternetoPlanas ip ON ip.internetoPlanoID = u.internetoPlanoID
-    CROSS APPLY (SELECT CASE WHEN u.uzsakymoData > @nuo THEN u.uzsakymoData ELSE @nuo END AS nuoD,
-                        CASE WHEN u.atsisakymoData IS NULL OR u.atsisakymoData > @iki
-                             THEN @iki ELSE u.atsisakymoData END AS ikiD) d
-    CROSS APPLY (SELECT DATEDIFF(DAY, d.nuoD, d.ikiD) / @dienos AS dalis) x
+    CROSS APPLY 
+     (SELECT CASE WHEN u.uzsakymoData > @nuo THEN u.uzsakymoData ELSE @nuo END AS nuoD,
+     CASE WHEN u.atsisakymoData IS NULL OR u.atsisakymoData > @iki
+    THEN @iki ELSE u.atsisakymoData END AS ikiD) d
+    CROSS APPLY 
+     (SELECT DATEDIFF(DAY, d.nuoD, d.ikiD) / @dienos AS dalis) x
     WHERE u.abonentoID = @abonentoID AND x.dalis > 0;
 
     DECLARE @virsMB DECIMAL(12,2) = @MB - ISNULL(@MBplane, 0) - @MBuzs;
