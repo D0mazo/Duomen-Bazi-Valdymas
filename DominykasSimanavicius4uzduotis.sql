@@ -80,11 +80,6 @@ GO
 UPDATE a
 SET a.mobTelID = t.mobTelID
 FROM Abonentas a
-CROSS APPLY (
-    SELECT TOP 1 mobTelID
-    FROM Mob_telefonas
-    WHERE a.sutartiesPabaiga IS NULL
-    ORDER BY NEWID()
-) t
-WHERE a.sutartiesPabaiga IS NULL;
-GO
+JOIN #atsitiktinis r ON r.abonentoID = a.abonentoID
+JOIN (SELECT mobTelID, ROW_NUMBER() OVER (ORDER BY mobTelID) AS nr
+      FROM Mob_telefonas) t ON t.nr = r.nr;
