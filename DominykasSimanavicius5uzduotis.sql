@@ -322,7 +322,7 @@ SELECT dbo.fn_VietiniuSkambuciuSuma(8, 2025, 4) AS suma;
 -- 7. Tarpusavyje bendravę abonentai
 SELECT * FROM dbo.fn_TarpusavyjeBendrave(2025, 4);
 
--- 8. Sutarties pratęsimas (pirma parodyk, kokia buvo, tada pratęsk)
+-- 8. Sutarties pratęsimas
 SELECT abonentoID, sutartiesPradzia, sutartiesPabaiga FROM Abonentas WHERE abonentoID = 2;
 EXEC sp_PratestiSutarti @abonentoID = 2;
 
