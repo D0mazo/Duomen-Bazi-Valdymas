@@ -118,10 +118,8 @@ AND r.abonentoID <> ab2.abonentoID
     WHERE k1.nuo < k1.kam
 );
 GO
--- Pvz.: SELECT * FROM dbo.fn_TarpusavyjeBendrave(2025, 2);
+
 -- 8. Sutarties pratęsimas tomis pačiomis sąlygomis
--- Sutartis pratęsiama tokiai pačiai trukmei, o paslaugos ir lengvatos,
--- kurios baigėsi kartu su sutartimi, pratęsiamos iki naujos pabaigos datos.
 CREATE PROCEDURE sp_PratestiSutarti
 @abonentoID INT
 AS
@@ -166,11 +164,8 @@ FROM Abonentas
 WHERE abonentoID = @abonentoID;
 END;
 GO
--- Pvz.: EXEC sp_PratestiSutarti @abonentoID = 2;
--- 9. Abonento mėnesio sąskaita su dedamosiomis dalimis
--- Lengvatos (jų mokestis ir nemokamas kiekis) bei užsakyti interneto planai taikomi
--- proporcingai tam mėnesio daliai, kurią galiojo (pvz. pusę mėnesio -> pusė lengvatos).
 
+-- 9. Abonento mėnesio sąskaita su dedamosiomis dalimis
 CREATE FUNCTION fn_AbonentoSaskaita (@abonentoID INT, @metai INT, @menuo INT)
 RETURNS @s TABLE (
     eil      INT,
@@ -287,5 +282,53 @@ WHERE ab.abonentoID = @abonentoID;
 
     RETURN;
 END;
+
+
+--sql Patikrinti
+
+-- 1. El. pašto patikrinimas
+SELECT vardas, pavarde, elPastas,
+CASE
+WHEN elPastas LIKE '%_@_%._%'
+AND elPastas NOT LIKE '%@%@%'
+AND elPastas NOT LIKE '% %'
+AND elPastas LIKE LOWER(vardas + '.' + pavarde) + '@%'
+AND EXISTS (SELECT 1 FROM Domenas d WHERE elPastas LIKE '%@' + d.pavadinimas)
+THEN 'Korektiškas' ELSE 'Nekorektiškas'
+END AS busena
+FROM Asmuo;
+
+-- 2. Teikėjų suvestinė
+SELECT d.pavadinimas AS teikejas,
+COUNT(a.elPastas) AS asmenu_sk,
+CAST(100.0 * COUNT(a.elPastas) / NULLIF(SUM(COUNT(a.elPastas)) OVER (), 0) AS DECIMAL(5,2)) AS procentai
+FROM Domenas d
+LEFT JOIN Asmuo a ON a.elPastas LIKE '%@' + d.pavadinimas
+GROUP BY d.pavadinimas
+ORDER BY asmenu_sk DESC;
+
+-- 3. Bendras pokalbių laikas
+SELECT * FROM v_AbonentoPokalbiuLaikas;
+
+-- 4. Ilgiausias pokalbis
+SELECT * FROM v_IlgiausiasPokalbis;
+
+-- 5. Daugiausia duomenų pagal operatorių
+SELECT * FROM v_DaugiausiaDuomenu;
+
+-- 6. Vietinių skambučių suma
+SELECT dbo.fn_VietiniuSkambuciuSuma(8, 2025, 4) AS suma;
+
+-- 7. Tarpusavyje bendravę abonentai
+SELECT * FROM dbo.fn_TarpusavyjeBendrave(2025, 4);
+
+-- 8. Sutarties pratęsimas (pirma parodyk, kokia buvo, tada pratęsk)
+SELECT abonentoID, sutartiesPradzia, sutartiesPabaiga FROM Abonentas WHERE abonentoID = 2;
+EXEC sp_PratestiSutarti @abonentoID = 2;
+
+-- 9. Mėnesio sąskaita
+SELECT * FROM dbo.fn_AbonentoSaskaita(8, 2025, 4) ORDER BY eil;
+
+
 GO
 -- Pvz.: SELECT * FROM dbo.fn_AbonentoSaskaita(1, 2025, 2) ORDER BY eil;
