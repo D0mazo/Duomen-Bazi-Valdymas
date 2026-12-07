@@ -282,7 +282,7 @@ WHERE ab.abonentoID = @abonentoID;
 
     RETURN;
 END;
-
+GO
 
 --sql Patikrinti
 
@@ -328,7 +328,3 @@ EXEC sp_PratestiSutarti @abonentoID = 2;
 
 -- 9. Mėnesio sąskaita
 SELECT * FROM dbo.fn_AbonentoSaskaita(8, 2025, 4) ORDER BY eil;
-
-
-GO
--- Pvz.: SELECT * FROM dbo.fn_AbonentoSaskaita(1, 2025, 2) ORDER BY eil;
